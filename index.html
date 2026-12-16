@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en" class="play-view">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#151123">
+    <meta name="description" content="Roll a colour cube, match tiles and discover new blends in Zen, Rush and Puzzle.">
+    <title>Hue Roll — The colour cube arcade</title>
+    <script type="module" crossorigin src="./assets/index-A_hB40aY.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CxyxVpUF.css">
+  </head>
+  <body>
+    <header class="masthead shell">
+      <div class="brand">
+        <svg width="31" height="33" viewBox="0 0 32 34" aria-hidden="true">
+          <path fill="#d0bbff" d="M16 1.5 30.5 9.5 16 18 1.5 9.5Z"/>
+          <path fill="#76dfe8" d="M1.5 9.5 16 18v14.5l-14.5-8Z"/>
+          <path fill="#a8eb91" d="m16 18 14.5-8.5v15L16 32.5Z"/>
+          <path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M16 1.5 30.5 9.5v15L16 32.5l-14.5-8v-15L16 1.5ZM1.5 9.5 16 18l14.5-8.5M16 18v14.5"/>
+        </svg>
+        <span>hue<span class="brand-accent">roll</span><small> ARCADE</small></span>
+      </div>
+      <div class="masthead-actions">
+        <button type="button" class="text-button" id="view-toggle" aria-label="Exit fullscreen" title="Exit fullscreen (Esc)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="collapse-view" d="M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5"/>
+            <path class="expand-view" d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5"/>
+          </svg>
+          <span>Exit</span>
+        </button>
+        <button type="button" class="text-button" id="open-help" aria-label="How to play">
+          <span class="help-label">How to play</span><span class="help-icon" aria-hidden="true">?</span>
+        </button>
+        <button type="button" class="primary-button" id="open-lobby">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v2"/>
+          </svg>
+          <span id="lobby-button-label">Play a friend</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div class="intro">
+        <p class="eyebrow"><span class="signal"></span> THE COLOUR CUBE ARCADE</p>
+        <h1>Roll with it<span>.</span></h1>
+        <p class="tagline">Match colours up top. Make something new underneath.</p>
+      </div>
+
+      <div class="game-layout">
+        <section class="game-panel" aria-label="Playfield">
+          <div class="game-hud">
+            <div class="hud-block">
+              <span class="stat-label" id="mode-label">SUNSET · LV 1</span>
+              <select id="solo-mode" aria-label="Game mode">
+                <option>Zen</option><option>Rush</option><option>Puzzle</option>
+              </select>
+              <span class="mode-value" id="mode-value" hidden>Race</span>
+            </div>
+            <div class="hud-block" id="rival-hud" hidden>
+              <span class="stat-label">FRIEND</span>
+              <span class="score-value" id="rival-score">0000</span>
+            </div>
+            <div class="hud-block own-score">
+              <span class="stat-label" id="score-label">YOUR SCORE</span>
+              <span class="score-value" id="score">0000</span>
+            </div>
+            <button class="icon-button" type="button" id="collection-button" title="Colour collection" aria-label="Colour collection">
+              <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+                <circle fill="#ff9d9b" cx="12" cy="8" r="6"/><circle fill="#91ebff" opacity=".85" cx="7.5" cy="15" r="6"/><circle fill="#d6abff" opacity=".85" cx="16.5" cy="15" r="6"/>
+              </svg>
+            </button>
+            <button class="icon-button" type="button" id="new-board" title="Restart" aria-label="Restart">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2 6m2-12v6h-6"/>
+              </svg>
+            </button>
+          </div>
+          <div class="arena">
+            <button type="button" class="motion-toggle" id="sound-toggle" aria-label="Sound effects" aria-pressed="true" title="Mute sound effects" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+                <path class="sound-on" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+                <path class="sound-off" d="m16 10 5 5m0-5-5 5"/>
+              </svg>
+            </button>
+            <span class="arena-corner" aria-hidden="true">+</span>
+            <button type="button" id="flip" class="flip-button">
+              <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 18C1 14 3 4 12 4s11 10 6 14m-4-1 4 2 2-4"/>
+                <rect x="9" y="9" width="6" height="6" rx="1" transform="rotate(35 12 12)"/>
+              </svg>
+              <span>Flip <span id="flip-count" aria-live="polite">3/3</span></span>
+            </button>
+            <button type="button" class="motion-toggle" id="motion-toggle" aria-label="Ambient motion" aria-pressed="false">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 9c3.5 0 3.5-3 7-3s3.5 3 7 3c2 0 3-.8 4-1.6M3 15c3.5 0 3.5-3 7-3s3.5 3 7 3c2 0 3-.8 4-1.6M3 21c3.5 0 3.5-3 7-3s3.5 3 7 3c2 0 3-.8 4-1.6"/>
+              </svg>
+              <span>Motion</span>
+            </button>
+            <svg id="board" viewBox="0 0 560 442" role="img" aria-labelledby="board-title" aria-describedby="board-state">
+              <title id="board-title">Seven by seven colour cube board in perspective</title>
+            </svg>
+            <p id="board-state" class="sr-only"></p>
+            <div class="board-overlay" id="board-overlay" hidden>
+              <div class="overlay-card">
+                <p class="eyebrow" id="overlay-label"></p>
+                <p class="overlay-title" id="overlay-title"></p>
+                <p id="overlay-text"></p>
+                <button type="button" class="primary-button" id="overlay-action" hidden></button>
+                <button type="button" class="text-button" id="retry-puzzle" hidden>Retry puzzle</button>
+              </div>
+            </div>
+          </div>
+          <div class="game-controls">
+            <div class="control-copy">
+              <p id="play-status" role="status">Swipe along the grid to roll</p>
+              <p id="face-status" class="face-status"></p>
+            </div>
+            <div class="direction-pad" role="group" aria-label="Roll the cube">
+              <button type="button" class="direction" data-direction="left">←</button>
+              <button type="button" class="direction" data-direction="up">↑</button>
+              <button type="button" class="direction" data-direction="down">↓</button>
+              <button type="button" class="direction" data-direction="right">→</button>
+            </div>
+          </div>
+          <div class="combo-meter" id="combo-meter">
+            <div>
+              <strong id="meter-title">Flow</strong>
+              <p id="combo-status" aria-live="polite">Blend within 3 rolls of a match for +75.</p>
+            </div>
+            <div id="combo-ticks" class="combo-ticks" aria-hidden="true"></div>
+          </div>
+        </section>
+
+        <aside class="side-panel" aria-label="Goals and colour recipes">
+          <section class="info-card progress-card">
+            <p class="eyebrow"><span class="section-index">01</span> YOUR GOALS</p>
+            <h2 id="goal-title">Sunset</h2>
+            <div class="goal">
+              <div class="goal-caption"><span id="match-label">Colour matches</span><strong id="match-count">0 / 6</strong></div>
+              <div class="goal-ticks" id="match-ticks" aria-hidden="true"></div>
+              <p>Land with the tile’s colour on <strong>top</strong>.</p>
+            </div>
+            <div class="goal">
+              <div class="goal-caption"><span id="mix-label">Bonus blends</span><strong id="mix-count">0 / 3</strong></div>
+              <div class="goal-ticks" id="mix-ticks" aria-hidden="true"></div>
+              <p>Press the complementary face against a striped tile.</p>
+            </div>
+          </section>
+
+          <section class="info-card lab-card">
+            <p class="eyebrow"><span class="section-index">02</span> COLOUR LAB</p>
+            <h2>Mixing recipes</h2>
+            <p class="lab-intro">Cube face down + striped tile = bonus.</p>
+            <ul id="recipes"></ul>
+          </section>
+        </aside>
+      </div>
+      <footer class="footer"><span>BUILT FOR CURIOUS THUMBS</span><span>Inspired by Endorfun / Cu-On-Pa</span></footer>
+    </main>
+
+    <dialog id="collection" aria-labelledby="collection-title">
+      <div class="dialog-heading">
+        <div><p class="eyebrow" id="collection-count"></p><h2 id="collection-title">Colour collection</h2></div>
+        <button type="button" class="icon-button close-dialog" aria-label="Close collection">×</button>
+      </div>
+      <p class="dialog-description">Make a blend to unlock its background tint. Pick a tint to mix it into every world.</p>
+      <div id="theme-list"></div>
+      <p class="dialog-status" id="record-status"></p>
+    </dialog>
+
+    <dialog id="tour" aria-labelledby="tour-title" aria-describedby="tour-copy">
+      <div class="dialog-heading">
+        <p class="eyebrow" id="tour-progress"></p>
+        <button type="button" class="text-button" id="tour-skip">Skip intro</button>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <h2 id="tour-title" tabindex="-1" autofocus></h2>
+        <p id="tour-copy"></p>
+      </div>
+      <div class="tour-stage" aria-hidden="true">
+        <svg id="tour-board" viewBox="160 94 240 192"></svg>
+        <div id="tour-pair"></div>
+        <div id="tour-caption"></div>
+      </div>
+      <p id="tour-tip"></p>
+      <div class="tour-actions">
+        <button type="button" class="secondary-button" id="tour-back">Back</button>
+        <button type="button" class="text-button" id="tour-repeat">Replay</button>
+        <button type="button" class="primary-button" id="tour-next">Next</button>
+      </div>
+    </dialog>
+
+    <dialog id="help" aria-labelledby="help-title">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">THE BASICS</p><h2 id="help-title">How to play</h2></div>
+        <button type="button" class="icon-button close-dialog" aria-label="Close instructions">×</button>
+      </div>
+      <div class="help-steps">
+        <p><strong>Zen.</strong> Roll forever. Tiles reappear as you score. Every ten solid matches takes you to a new colour world.</p>
+        <p><strong>Rush.</strong> Beat your best score in 60 seconds. The clock starts on your first move and keeps running in menus.</p>
+        <p><strong>Puzzle.</strong> Clear six solid and three striped tiles in the fewest rolls. There’s no time limit.</p>
+        <p><strong>Flip.</strong> In solo play, tap the cube, press F or use Flip to swap the top and bottom without moving. Flip lights up when it can score. Start with three charges and earn one every five solid matches, up to three. Each flip counts as one move. During Flow it costs no charge.</p>
+        <p><strong>Flow in Zen and Rush.</strong> Score again within six rolls for ×2, then ×3 from your third score. Chain five scores to double ×3 to ×6 for the next ten rolls.</p>
+        <details><summary>Special tiles &amp; rare blends</summary><div id="special-guide"></div></details>
+        <p><strong>Roll.</strong> Swipe along the grid, tap a neighbouring tile, or use the arrows. Lit tiles score on the next roll. The swatches on each arrow show the face that will land on top, then the face underneath.</p>
+        <p><strong>Match.</strong> Land on a solid tile with its colour and symbol on <b>top</b> to collect it for 100 points.</p>
+        <p><strong>Blend.</strong> Land on a striped tile with the colour shown first in its recipe on the <b>bottom</b> to make a blend for 150 points.</p>
+        <p><strong>Combo.</strong> Collect a match, then make a blend within your next three rolls for 75 extra points.</p>
+        <p id="race-help"><strong>Race.</strong> You have 75 seconds on identical boards. The icy blue cube follows your friend’s moves. You can share a square and both score on it. High score wins; fewer rolls breaks a tie.</p>
+      </div>
+      <div class="dialog-actions help-actions">
+        <button type="button" class="secondary-button" id="tour-restart">Replay intro</button>
+        <button type="button" class="primary-button close-dialog">Back to the board</button>
+      </div>
+    </dialog>
+
+    <dialog id="lobby" aria-labelledby="lobby-title">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">TWO-PLAYER RACE</p><h2 id="lobby-title">Play a friend</h2></div>
+        <button type="button" class="icon-button close-dialog" aria-label="Close race lobby">×</button>
+      </div>
+      <div id="lobby-entry">
+        <p class="dialog-description">Same board, 75 seconds each. Go for the high score.</p>
+        <button type="button" class="primary-button" id="create-room">Create a room</button>
+        <form id="join-room" novalidate>
+          <label for="room-code">Have a room code?</label>
+          <div class="form-row">
+            <input type="text" id="room-code" maxlength="6" minlength="6" placeholder="ABC234"
+              autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="lobby-status">
+            <button type="submit" class="secondary-button">Join room</button>
+          </div>
+        </form>
+      </div>
+      <div id="lobby-room" hidden>
+        <p class="dialog-description" id="room-description"></p>
+        <div class="room-invite" id="room-invite">
+          <label for="invite-link">Invite link</label>
+          <div class="form-row">
+            <input id="invite-link" type="url" readonly>
+            <button type="button" class="secondary-button" id="copy-link">Copy link</button>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="primary-button" id="start-race" hidden>Start race</button>
+          <button type="button" class="text-button" id="leave-race">Leave room</button>
+        </div>
+      </div>
+      <p id="lobby-status" class="dialog-status" role="status"></p>
+    </dialog>
+  </body>
+</html>
