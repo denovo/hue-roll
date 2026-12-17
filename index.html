@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#151123">
     <meta name="description" content="Roll a colour cube, match tiles and discover new blends in Zen, Rush and Puzzle.">
     <title>Hue Roll — The colour cube arcade</title>
-    <script type="module" crossorigin src="./assets/index-A_hB40aY.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CxyxVpUF.css">
+    <script type="module" crossorigin src="./assets/index-D8decZHf.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-l1-ac6cl.css">
   </head>
   <body>
     <header class="masthead shell">
@@ -84,7 +84,14 @@
                 <path class="sound-off" d="m16 10 5 5m0-5-5 5"/>
               </svg>
             </button>
-            <span class="arena-corner" aria-hidden="true">+</span>
+            <button type="button" class="motion-toggle" id="music-toggle" aria-label="Background music" aria-pressed="true" title="Mute music" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 17V6l11-3v11M9 10l11-3"/>
+                <ellipse cx="6" cy="18" rx="3" ry="2.5" fill="currentColor"/>
+                <ellipse cx="17" cy="15" rx="3" ry="2.5" fill="currentColor"/>
+                <path class="sound-off" d="M3 3l18 18"/>
+              </svg>
+            </button>
             <button type="button" id="flip" class="flip-button">
               <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6 18C1 14 3 4 12 4s11 10 6 14m-4-1 4 2 2-4"/>
@@ -222,9 +229,22 @@
         <div><p class="eyebrow">TWO-PLAYER RACE</p><h2 id="lobby-title">Play a friend</h2></div>
         <button type="button" class="icon-button close-dialog" aria-label="Close race lobby">×</button>
       </div>
+      <section id="nearby-panel" hidden>
+        <p class="dialog-description">Ask your friend to tap <strong>Play nearby</strong> on the same Wi-Fi. Check your names together, then choose each other.</p>
+        <p id="nearby-name"></p>
+        <div id="nearby-players" aria-live="polite"></div>
+        <button type="button" class="text-button" id="stop-nearby">Stop looking</button>
+      </section>
       <div id="lobby-entry">
         <p class="dialog-description">Same board, 75 seconds each. Go for the high score.</p>
-        <button type="button" class="primary-button" id="create-room">Create a room</button>
+        <div id="pair-options">
+          <button type="button" class="primary-button" id="find-nearby">Play nearby</button>
+          <p>Find players sharing your internet connection. Others on the network may appear too.</p>
+          <button type="button" class="secondary-button" id="create-room">Create a room</button>
+          <p>Share a QR code, link or 8-bit jingle.</p>
+          <button type="button" class="secondary-button" id="listen-tune">Listen for a tune</button>
+          <p id="listen-hint">Allow the mic, then ask your friend to play their room tune. Audio stays on this phone.</p>
+        </div>
         <form id="join-room" novalidate>
           <label for="room-code">Have a room code?</label>
           <div class="form-row">
@@ -237,6 +257,10 @@
       <div id="lobby-room" hidden>
         <p class="dialog-description" id="room-description"></p>
         <div class="room-invite" id="room-invite">
+          <img id="room-qr" alt="Room invitation QR code">
+          <p>Scan with your phone camera and tap Join room.</p>
+          <button type="button" class="secondary-button" id="play-tune">Play 8-bit jingle</button>
+          <p id="play-hint">On the other phone, tap Play a friend → Listen for a tune first. Hold the phones close.</p>
           <label for="invite-link">Invite link</label>
           <div class="form-row">
             <input id="invite-link" type="url" readonly>
