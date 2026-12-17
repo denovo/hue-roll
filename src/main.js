@@ -1,0 +1,691 @@
+import './style.css';
+import { select } from 'd3';
+import { blendPaint, createBoard } from './board.js';
+import {
+  COLORS, COMBO_POINTS, COMBO_ROLLS, DIRECTIONS, MATCH_GOAL, MIX_GOAL, MIX_POINTS, RECIPES,
+  SIZE, cleared, makeBoard, roll,
+} from './rules.js';
+import { swipeDirection } from './scene.js';
+import { setupTour } from './tour.js';
+import { createAurora } from './aurora.js';
+import { setupFullscreen } from './fullscreen.js';
+import { FLOW_LENGTH, LEVEL_SIZE, MAX_FLIPS, PUZZLES, RECHARGE, RUSH_MS, SPECIALS, WORLDS, evolve, multiplier, soloRoll, startSolo } from './solo.js';
+import { setupCollection } from './collection.js';
+import { setupSound } from './sound.js';
+import { setupPairing } from './pairing.js';
+
+const byId = (id) => document.getElementById(id);
+const sound = setupSound(byId('sound-toggle'), byId('music-toggle'));
+const svg = byId('board');
+const drawing = createBoard(svg);
+const enterOnRoll = setupFullscreen();
+const aurora = createAurora(svg.closest('.arena'));
+const collection = setupCollection(renderGame);
+const motionButton = byId('motion-toggle');
+const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+const motionKey = 'hue-roll-ambient-motion';
+let motionChoice;
+try {
+  motionChoice = localStorage.getItem(motionKey);
+} catch {
+  // Motion still follows the current preference if browser storage is unavailable.
+}
+
+function applyMotion() {
+  const enabled = motionChoice === 'on' || (motionChoice !== 'off' && !motionPreference.matches);
+  document.documentElement.dataset.ambientMotion = enabled ? 'on' : 'off';
+  aurora.motion(enabled);
+  motionButton.setAttribute('aria-pressed', String(enabled));
+  motionButton.querySelector('span').textContent = enabled ? 'Motion on' : 'Motion off';
+  motionButton.title = enabled ? 'Pause background animation' : 'Enable background and roll animations';
+  if (!enabled) drawing.clearReward();
+}
+
+motionButton.addEventListener('click', () => {
+  motionChoice = motionButton.getAttribute('aria-pressed') === 'true' ? 'off' : 'on';
+  applyMotion();
+  try {
+    localStorage.setItem(motionKey, motionChoice);
+  } catch {
+    // Keep the selection for the current visit.
+  }
+});
+motionPreference.addEventListener('change', applyMotion);
+applyMotion();
+
+const lobby = byId('lobby');
+const pairing = setupPairing(connect, lobbyStatus);
+const help = byId('help');
+const codeInput = byId('room-code');
+const rollButtons = [...document.querySelectorAll('[data-direction]')];
+const previews = new Map();
+for (const button of rollButtons) {
+  const preview = document.createElement('span');
+  preview.className = 'move-preview';
+  preview.setAttribute('aria-hidden', 'true');
+  const swatches = Array.from({ length: 2 }, () => document.createElement('span'));
+  preview.append(...swatches);
+  button.append(preview);
+  previews.set(button, swatches);
+}
+const scoreText = (score) => String(score).padStart(4, '0');
+const colors = (face) => COLORS[face].name;
+const idleStatus = 'Swipe or tap a lit tile';
+
+const sessions = new Map();
+let practice = startSolo();
+const endless = () => !room && practice.mode !== 'Puzzle';
+const nextRoll = direction => room ? roll(board, player, direction) : soloRoll(board, player, direction, practice.mode);
+let board = practice.board;
+let player = practice.player;
+let room = null;
+let socket = null;
+let pending = [];
+let moveId = 0;
+let receivedAt = 0;
+let landing = null;
+let queuedDirection = null;
+let lastSecond;
+let clockTimer;
+let active = true;
+let reward = null;
+
+function swatch(paint, mark, label, striped = false) {
+  const chip = document.createElement('span');
+  chip.className = striped ? 'swatch well' : 'swatch';
+  chip.style.setProperty('--paint', paint);
+  chip.textContent = mark;
+  chip.title = label;
+  chip.setAttribute('aria-hidden', 'true');
+  return chip;
+}
+
+const recipeRows = select('#recipes').selectAll('li').data(RECIPES).join('li').attr('class', 'recipe');
+recipeRows.each(function ({ face, tile, name }, index) {
+  const row = select(this);
+  row.append('span').attr('class', 'sr-only').text(`${colors(face)} face down on striped ${colors(tile)} makes `);
+  const input = row.append('span').attr('class', 'swatches').attr('aria-hidden', 'true');
+  input.node().append(swatch(COLORS[face].paint, COLORS[face].mark, colors(face)));
+  input.append('span').attr('class', 'recipe-operator').text('+');
+  input.node().append(swatch(COLORS[tile].paint, COLORS[tile].mark, `${colors(tile)} striped tile`, true));
+  input.append('span').attr('class', 'recipe-operator').text('=');
+  const output = row.append('span').attr('class', 'recipe-name');
+  output.node().append(swatch(blendPaint[index], '✧', name), name);
+  row.append('span').attr('class', 'recipe-points').text(`+${MIX_POINTS}`);
+});
+
+function ticks(id, total, count) {
+  select(`#${id}`).selectAll('span').data(Array.from({ length: total }, (_, index) => index))
+    .join('span').attr('class', (index) => index < count ? 'tick done' : 'tick');
+}
+
+function opponent() {
+  return room?.players[1 - room.seat]?.game ?? room?.departed;
+}
+
+function renderGame() {
+  sound.gameplay(active && (Boolean(room) || player.moves > 0));
+  const onScreen = landing ?? player;
+  const friend = opponent();
+  const playable = active && !cleared(player);
+  const previewsByDirection = new Map(rollButtons.map(({ dataset: { direction } }) => [direction, nextRoll(direction)]));
+  const rewards = new Map();
+  if (!landing) {
+    for (const next of previewsByDirection.values()) {
+      if (next?.event) rewards.set(next.event.tile, next.event);
+    }
+  }
+  drawing.drawTiles(board, onScreen, room?.players.length === 2 ? friend : null, playable, rewards);
+  const puzzle = !room && practice.mode === 'Puzzle';
+  const world = WORLDS[((onScreen.level ?? 1) - 1) % WORLDS.length];
+  aurora.theme(room ? 'Aurora' : puzzle ? WORLDS[practice.puzzle] : world, room ? null : collection.accent);
+  byId('score-label').textContent = puzzle ? 'ROLLS' : 'YOUR SCORE';
+  byId('score').textContent = puzzle ? onScreen.moves : scoreText(onScreen.score);
+  byId('solo-mode').hidden = byId('collection-button').hidden = Boolean(room);
+  byId('mode-value').hidden = !room;
+  if (puzzle) byId('mode-label').textContent = `${practice.puzzle + 1} · ${PUZZLES[practice.puzzle].name}`;
+  if (!room && practice.mode === 'Zen') byId('mode-label').textContent = `${world} · Lv ${onScreen.level}`;
+  byId('rival-score').textContent = scoreText(friend?.score ?? 0);
+  byId('rival-hud').hidden = !room;
+  byId('new-board').hidden = Boolean(room);
+  const goal = endless() ? LEVEL_SIZE : MATCH_GOAL;
+  const count = endless() ? onScreen.total % LEVEL_SIZE : onScreen.matches.length;
+  byId('goal-title').textContent = endless() ? `${world} · Level ${onScreen.level}` : 'Clear the board';
+  byId('match-label').textContent = endless() ? `${world} · ${onScreen.level}` : 'Colour matches';
+  byId('match-count').textContent = `${count} / ${goal}`;
+  byId('mix-label').textContent = endless() ? 'Blends' : 'Bonus blends';
+  byId('mix-count').textContent = endless() ? onScreen.blends : `${onScreen.mixes.length} / ${MIX_GOAL}`;
+  ticks('match-ticks', goal, count);
+  ticks('mix-ticks', endless() ? 0 : MIX_GOAL, onScreen.mixes.length);
+  const made = ({ name, tile }) => endless() ? collection.found(name) : onScreen.mixes.some(id => board[id].color === tile);
+  recipeRows.classed('done', made);
+  recipeRows.select('.recipe-points').text(recipe => made(recipe) ? '✓ Made' : `+${MIX_POINTS}`);
+  renderMeter(onScreen);
+
+  const { top, bottom } = onScreen.faces;
+  byId('face-status').textContent = `${COLORS[top].mark} ${colors(top)} on top · ${colors(bottom)} below`;
+  const tile = board[onScreen.y * SIZE + onScreen.x];
+  const surface = tile.kind ? `${colors(tile.color)} ${tile.kind === 'mix' ? 'striped' : 'match'} tile` : 'empty tile';
+  byId('board-state').textContent =
+    `Row ${onScreen.y + 1}, column ${onScreen.x + 1}, ${surface}. ${colors(top)} is on top; ${colors(bottom)} is underneath.`;
+  renderDirections(playable, previewsByDirection);
+  const flip = byId('flip');
+  flip.hidden = Boolean(room);
+  if (!room) {
+    const preview = playable && !landing ? nextRoll('flip') : null;
+    const charges = onScreen.flow ? 'Free' : `${onScreen.flips}/${MAX_FLIPS}`;
+    const label = preview ? `Flip to put ${colors(bottom)} on top${preview.event ? ` for ${preview.event.points} points` : ''}`
+      : !onScreen.flips && !onScreen.flow ? rechargeHint(onScreen) : 'Flip';
+    flip.disabled = !preview;
+    flip.classList.toggle('can-score', Boolean(preview?.event));
+    flip.title = label;
+    flip.setAttribute('aria-label', `${label} · ${charges}`);
+    if (byId('flip-count').textContent !== charges) byId('flip-count').textContent = charges;
+  }
+}
+
+function rechargeHint(state) {
+  const left = RECHARGE - state.total % RECHARGE;
+  return `${left} more ${left === 1 ? 'match' : 'matches'} for a Flip`;
+}
+
+function renderMeter(onScreen) {
+  const { chain, flow, window } = onScreen;
+  svg.closest('.game-panel').classList.toggle('flowing', Boolean(flow));
+  if (endless()) {
+    byId('combo-meter').classList.toggle('armed', chain > 0);
+    byId('meter-title').textContent = flow ? 'Flow' : `Flow · ${chain} / 5`;
+    const next = `×${multiplier(chain)} → ${chain === 4 ? 'Flow' : `×${multiplier(chain + 1)}`} in ${window} ${window === 1 ? 'roll' : 'rolls'}`;
+    byId('combo-status').textContent = flow ? `×6 points · ${flow} rolls left`
+      : chain ? `${next}${onScreen.combo ? ` · Blend +75 (${onScreen.combo})` : ''}` : 'Flow: 5 scores, up to 6 rolls apart';
+    ticks('combo-ticks', flow ? FLOW_LENGTH : 5, flow || chain);
+    return;
+  }
+  if (!room) {
+    const remaining = MATCH_GOAL + MIX_GOAL - onScreen.matches.length - onScreen.mixes.length;
+    byId('meter-title').textContent = PUZZLES[practice.puzzle].name;
+    byId('combo-meter').classList.toggle('armed', remaining === 0);
+    byId('combo-status').textContent = `${remaining} tiles left · Best ${collection.best(practice.puzzle) ?? '—'} rolls`;
+    ticks('combo-ticks', MATCH_GOAL + MIX_GOAL, MATCH_GOAL + MIX_GOAL - remaining);
+    return;
+  }
+  byId('meter-title').textContent = 'Match → blend';
+  const combo = onScreen.combo;
+  byId('combo-meter').classList.toggle('armed', combo > 0);
+  const comboStatus = byId('combo-status');
+  const comboText = combo > 0 ? `${combo} ${combo === 1 ? 'roll' : 'rolls'} left to blend for +${COMBO_POINTS}.`
+    : onScreen.mixes.length === MIX_GOAL ? 'All blends made.'
+    : onScreen.matches.length === MATCH_GOAL ? 'No matches left to start a combo.'
+    : `Blend within ${COMBO_ROLLS} rolls of a match for +${COMBO_POINTS}.`;
+  if (comboStatus.textContent !== comboText) comboStatus.textContent = comboText;
+  ticks('combo-ticks', COMBO_ROLLS, combo);
+
+}
+
+function renderDirections(playable, previewsByDirection) {
+  for (const button of rollButtons) {
+    const direction = button.dataset.direction;
+    const next = previewsByDirection.get(direction);
+    button.setAttribute('aria-disabled', String(!playable || !next));
+    button.dataset.reward = playable ? (next?.event?.combo ? 'combo' : next?.event?.kind ?? '') : '';
+    const faces = next ? [next.faces.top, next.faces.bottom] : [];
+    previews.get(button).forEach((chip, index) => {
+      const color = COLORS[faces[index]];
+      chip.style.backgroundColor = color?.paint ?? '';
+      chip.textContent = color?.mark ?? '·';
+    });
+    let label = `Roll ${direction}`;
+    if (next) {
+      label += `: ${colors(next.faces.top)} on top, ${colors(next.faces.bottom)} below`;
+      if (next.event) {
+        const type = next.event.kind === 'match' ? 'colour match' : next.event.combo ? 'blend combo' : 'bonus blend';
+        label += next.event.kind === 'spin' ? ', Vortex turns clockwise' : `, ${type} for ${next.event.points} points`;
+      }
+    } else {
+      label += ': edge of the board';
+    }
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+}
+
+function setStatus(text) {
+  if (byId('play-status').textContent !== text) byId('play-status').textContent = text;
+}
+
+function overlay(label, title, text, action) {
+  byId('board-overlay').hidden = !title;
+  byId('overlay-label').textContent = label;
+  byId('overlay-title').textContent = title;
+  byId('overlay-text').textContent = text;
+  byId('overlay-action').textContent = action ?? '';
+  byId('overlay-action').hidden = !action;
+}
+
+function updateClock(force = false) {
+  clearTimeout(clockTimer);
+  byId('retry-puzzle').hidden = true;
+  if (!room) {
+    byId('lobby-button-label').textContent = 'Play a friend';
+    const rush = practice.mode === 'Rush';
+    const ms = practice.deadline ? Math.max(0, practice.deadline - Date.now()) : RUSH_MS;
+    if (rush) {
+      byId('mode-label').textContent = `${Math.ceil(ms / 1000)}s left`;
+      if (practice.deadline && ms && !document.hidden) clockTimer = setTimeout(updateClock, ms % 1000 || 1000);
+    }
+    const wasActive = active;
+    active = ms > 0 && !cleared(landing ?? player);
+    if (!active) {
+      if (!practice.finished) {
+        practice.finished = true;
+        collection.record(practice);
+        sound.finish();
+      }
+      if (rush) {
+        overlay('RUSH · 60 SECONDS', 'Time’s up!', `${player.score} points · Best ${collection.rush}`, 'Play again');
+      } else {
+        byId('retry-puzzle').hidden = false;
+        overlay(PUZZLES[practice.puzzle].name, 'All clear!', `${player.moves} rolls · Best ${collection.best(practice.puzzle)}`,
+          practice.puzzle === PUZZLES.length - 1 ? 'First puzzle' : 'Next puzzle');
+      }
+    } else if (force) {
+      overlay('', '', '');
+      if (!reward) setStatus(rush && !practice.deadline ? 'First move starts 60 seconds'
+        : practice.mode === 'Puzzle' ? `Fewest rolls · Best ${collection.best(practice.puzzle) ?? '—'}` : idleStatus);
+    }
+    if (active !== wasActive) renderGame();
+    return;
+  }
+  const now = room ? room.now + (performance.now() - receivedAt) : 0;
+  const canRace = room?.phase === 'racing' && now >= room.startsAt && now < room.endsAt;
+  const wasActive = active;
+  active = canRace;
+  const seconds = canRace ? Math.ceil((room.endsAt - now) / 1000) : null;
+  const countdown = room?.phase === 'racing' && now < room.startsAt ? Math.ceil((room.startsAt - now) / 1000) : null;
+  const stamp = seconds ?? (countdown === null ? null : -countdown);
+  if (stamp !== null && !document.hidden) {
+    const remaining = (canRace ? room.endsAt : room.startsAt) - now;
+    clockTimer = setTimeout(updateClock, Math.ceil(remaining - (Math.abs(stamp) - 1) * 1000));
+  }
+  if (force || stamp !== lastSecond || wasActive !== active) {
+    lastSecond = stamp;
+    byId('lobby-button-label').textContent = 'Race room';
+    byId('mode-label').textContent = 'FRIEND RACE';
+    byId('mode-value').textContent = seconds === null ? 'Race' : `${seconds}s left`;
+    if (active) {
+      overlay('', '', '');
+      if (!wasActive || !reward) setStatus(idleStatus);
+    } else if (room.phase === 'waiting') {
+      const ready = room.players.length === 2;
+      overlay('FRIEND RACE', ready ? 'Both players in' : 'Room ready',
+        ready ? 'The host starts the race when both players are ready.' : `Share room code ${room.code} to invite a friend.`,
+        'Open race room');
+      setStatus(ready ? 'Both racers are in the room.' : 'Waiting for a friend to join.');
+    } else if (countdown !== null) {
+      overlay('GET READY', String(countdown), 'Both players start on the same board.');
+      setStatus('Race starting.');
+    } else if (room.phase === 'finished' && !landing) {
+      const { result } = room;
+      const title = result.left ? 'Friend left' : result.winner === null ? 'It’s a tie!' :
+        result.winner === room.seat ? 'You win!' : 'Friend wins!';
+      const detail = result.left ? 'This race has ended. Return to solo or create a new room.' :
+        `${player.score} points for you · ${opponent()?.score ?? 0} for your friend.`;
+      overlay('RACE COMPLETE', title, detail, room.players.length === 2 ? 'Race room' : 'Back to solo');
+      setStatus(`${title} ${detail}`);
+    } else if (!landing) {
+      overlay('TIME IS UP', 'Finish!', 'Adding up the final scores.');
+      setStatus('Time is up. Adding up the scores.');
+    }
+  }
+  if (wasActive !== active) renderGame();
+}
+
+function takeTurn(direction) {
+  updateClock();
+  if (!active || cleared(player) || document.querySelector('dialog[open]')) return;
+  const flipping = direction === 'flip';
+  if (flipping && (room || landing)) return;
+  const next = nextRoll(direction);
+  if (flipping && !next) setStatus(rechargeHint(player));
+  if (!next) return;
+  enterOnRoll();
+  if (landing) {
+    queuedDirection = direction;
+    return;
+  }
+  let discovery;
+  if (room) {
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    const id = ++moveId;
+    pending.push({ id, direction });
+    socket.send(JSON.stringify({ type: 'roll', id, direction, round: room.round }));
+  } else {
+    if (practice.mode === 'Rush' && !practice.deadline) {
+      practice.deadline = Date.now() + RUSH_MS;
+      updateClock();
+    }
+    if (endless()) practice.board = evolve(board, player, next);
+    practice.player = next;
+    discovery = collection.discover(next.event);
+  }
+  sound.start(flipping);
+  landing = player;
+  player = next;
+  drawing.animateRoll(landing, next, direction, () => {
+    const before = landing;
+    landing = null;
+    sound.land(before, next);
+    if (next.event?.kind === 'match') aurora.shuffle();
+    if (!room) board = practice.board;
+    if ((next.event || flipping) && document.documentElement.dataset.ambientMotion === 'on') {
+      const tile = board[next.y * SIZE + next.x];
+      drawing.showReward(tile, next.event ?? { color: next.faces.top }, flipping);
+    }
+    if (next.event) {
+      reward = next.event;
+      const name = discovery ? `${discovery} unlocked` : reward.special ? SPECIALS[reward.special].name
+        : reward.kind === 'match' ? `${colors(reward.color)} match` : `${RECIPES[reward.recipe].name} ${reward.combo ? 'combo' : 'blend'}`;
+      const earned = reward.kind === 'spin' ? 'Vortex · Turned clockwise' : `${name} · +${reward.points}${next.flips > before.flips ? ' · +1 Flip' : ''}`;
+      setStatus(room && cleared(player) && room.phase === 'racing' ? `${earned} · Board cleared!` : earned);
+      const debut = Object.values(SPECIALS).find(s => before.total < s.unlock && next.total >= s.unlock);
+      if (debut) setStatus(`${debut.symbol} ${debut.name} unlocked · See help`);
+    } else if (flipping) setStatus(`Flipped · ${colors(next.faces.top)}`);
+    else if (!room && nextRoll('flip')?.event) setStatus('Tap the cube to score!');
+    else if (!room && before.event === null) setStatus(idleStatus);
+    updateClock(!active || cleared(player));
+    renderGame();
+    const queued = queuedDirection;
+    queuedDirection = null;
+    if (queued) takeTurn(queued);
+  });
+  renderGame();
+}
+
+function clearRollPresentation() {
+  landing = null;
+  queuedDirection = null;
+  reward = null;
+  drawing.placeCube(player);
+  drawing.clearReward();
+}
+
+function resetCube(nextBoard, nextPlayer) {
+  board = nextBoard;
+  player = nextPlayer;
+  clearRollPresentation();
+  updateClock(true);
+  renderGame();
+}
+
+function newPractice(puzzle = practice.puzzle) {
+  practice = startSolo(practice.mode, puzzle);
+  resetCube(practice.board, practice.player);
+}
+
+for (const surface of document.querySelectorAll('.arena, .game-controls')) {
+  surface.addEventListener('contextmenu', event => event.preventDefault());
+  surface.addEventListener('selectstart', event => event.preventDefault());
+}
+
+let gesture;
+svg.addEventListener('pointerdown', (event) => {
+  if (!event.isPrimary || event.button !== 0 || !active) return;
+  gesture = {
+    id: event.pointerId, x: event.clientX, y: event.clientY, tile: event.target.closest('[data-cell]'),
+    cube: !room && drawing.hitsCube(event.clientX, event.clientY),
+  };
+  svg.setPointerCapture(event.pointerId);
+});
+svg.addEventListener('pointermove', (event) => {
+  if (gesture?.id !== event.pointerId) return;
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 21) return;
+  // Start the roll as soon as the swipe is clear, without waiting for finger-up.
+  gesture = null;
+  takeTurn(swipeDirection(player, dx, dy));
+});
+svg.addEventListener('pointerup', (event) => {
+  if (gesture?.id !== event.pointerId) return;
+  const { x, y, tile, cube } = gesture;
+  gesture = null;
+  const dx = event.clientX - x;
+  const dy = event.clientY - y;
+  const distance = Math.max(Math.abs(dx), Math.abs(dy));
+  if (distance >= 21) {
+    takeTurn(swipeDirection(player, dx, dy));
+  } else if (cube && distance <= 9) {
+    takeTurn('flip');
+  } else if (tile && distance <= 9) {
+    const cell = board[Number(tile.dataset.cell)];
+    const direction = Object.keys(DIRECTIONS).find((key) =>
+      player.x + DIRECTIONS[key].x === cell.x && player.y + DIRECTIONS[key].y === cell.y);
+    if (direction) takeTurn(direction);
+  }
+});
+svg.addEventListener('lostpointercapture', () => { gesture = null; });
+
+const keys = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', f: 'flip', F: 'flip' };
+document.addEventListener('keydown', (event) => {
+  if (!Object.hasOwn(keys, event.key) || event.target.tagName === 'SELECT' || document.querySelector('dialog[open]') || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (keys[event.key] === 'flip' && (room || event.repeat)) return;
+  event.preventDefault();
+  takeTurn(keys[event.key]);
+});
+byId('flip').addEventListener('click', () => takeTurn('flip'));
+for (const button of rollButtons) {
+  button.addEventListener('click', () => takeTurn(button.dataset.direction));
+}
+byId('new-board').addEventListener('click', () => newPractice());
+byId('retry-puzzle').addEventListener('click', () => newPractice());
+byId('solo-mode').addEventListener('change', ({ target }) => {
+  sessions.set(practice.mode, practice);
+  practice = sessions.get(target.value) ?? startSolo(target.value);
+  resetCube(practice.board, practice.player);
+  target.blur();
+});
+
+function inviteUrl(code) {
+  const url = new URL(location.href);
+  url.searchParams.set('room', code);
+  return url.href;
+}
+
+function lobbyStatus(text, error = false) {
+  byId('lobby-status').textContent = text;
+  byId('lobby-status').classList.toggle('error', error);
+  if (error && lobby.open) byId('lobby-status').scrollIntoView({ block: 'nearest' });
+}
+
+function renderLobby() {
+  byId('lobby-entry').hidden = Boolean(room);
+  byId('lobby-room').hidden = !room;
+  if (!room) return;
+  const paired = room.players.length === 2;
+  const waiting = room.phase === 'waiting';
+  const finished = room.phase === 'finished';
+  byId('room-invite').hidden = !waiting || paired;
+  byId('invite-link').value = inviteUrl(room.code);
+  pairing.roomReady(room, byId('invite-link').value);
+  byId('room-description').textContent = waiting
+    ? (paired ? `Room ${room.code} · Both players are ready.` : `Room ${room.code} · Send your friend the link or room code.`)
+    : (finished ? (paired ? 'Race complete. The host can start a rematch.' : 'Your friend has left the room.') : 'Race in progress.');
+  const start = byId('start-race');
+  start.hidden = room.seat !== 0 || !paired || (!waiting && !finished);
+  start.textContent = finished ? 'Start rematch' : 'Start race';
+}
+
+function openLobby() {
+  renderLobby();
+  if (!lobby.open) lobby.showModal();
+}
+
+function abandonRoom() {
+  pairing.cancel();
+  const prior = socket;
+  socket = null;
+  prior?.close();
+  room = null;
+  pending = [];
+  moveId = 0;
+  if (new URLSearchParams(location.search).has('room')) {
+    const url = new URL(location.href);
+    url.searchParams.delete('room');
+    history.replaceState(null, '', url);
+  }
+  resetCube(practice.board, practice.player);
+  renderLobby();
+}
+
+function onRoom(message) {
+  const previous = room;
+  const newBoard = !previous || message.seed !== previous.seed || message.round !== previous.round;
+  room = message;
+  receivedAt = performance.now();
+  const mine = room.players[room.seat];
+  if (newBoard) {
+    pending = [];
+    moveId = 0;
+    resetCube(makeBoard(room.seed), mine.game);
+    if (room.phase === 'racing' && lobby.open) lobby.close();
+  } else {
+    pending = room.phase === 'racing' ? pending.filter(({ id }) => id > mine.lastMoveId) : [];
+    const authoritative = pending.reduce((state, { direction }) => roll(board, state, direction) ?? state, mine.game);
+    const changed = authoritative.moves !== player.moves || authoritative.score !== player.score ||
+      authoritative.x !== player.x || authoritative.y !== player.y || authoritative.combo !== player.combo ||
+      Object.keys(player.faces).some((side) => player.faces[side] !== authoritative.faces[side]);
+    player = authoritative;
+    if (changed) {
+      clearRollPresentation();
+      setStatus(idleStatus);
+    }
+    updateClock(previous.phase !== room.phase || previous.players.length !== room.players.length);
+    renderGame();
+  }
+  if (newBoard || previous.phase !== room.phase || previous.players.length !== room.players.length) {
+    lobbyStatus('');
+    renderLobby();
+  }
+}
+
+function connect(command, nearbyHost = false) {
+  if (socket || room) return;
+  if (!nearbyHost) pairing.cancel();
+  codeInput.removeAttribute('aria-invalid');
+  lobbyStatus('Connecting to the race room…');
+  const url = new URL('/rooms', location.href);
+  if (command.type === 'join') url.searchParams.set('code', command.code);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  const connection = new WebSocket(url);
+  socket = connection;
+  const timeout = setTimeout(() => {
+    if (socket === connection && !room) connection.close();
+  }, 7000);
+  connection.addEventListener('open', () => {
+    if (socket === connection) connection.send(JSON.stringify(command));
+  });
+  connection.addEventListener('message', ({ data }) => {
+    if (socket !== connection) return;
+    clearTimeout(timeout);
+    const message = JSON.parse(data);
+    if (message.type === 'room') {
+      onRoom(message);
+    } else if (message.type === 'unavailable') {
+      socket = null;
+      connection.close();
+      codeInput.setAttribute('aria-invalid', 'true');
+      lobbyStatus('We couldn’t join that room. Check the code or create a room.', true);
+    }
+  });
+  connection.addEventListener('close', () => {
+    clearTimeout(timeout);
+    if (socket !== connection) return;
+    pairing.cancel();
+    const hadRoom = Boolean(room);
+    if (hadRoom) abandonRoom();
+    else socket = null;
+    const text = hadRoom ? 'The race connection dropped. Create or join a room to start again.' :
+      'We couldn’t connect to a race room. Try again, or close this window to play solo.';
+    if (!help.open && !tour.open) openLobby();
+    lobbyStatus(text, true);
+    if (help.open || tour.open) setStatus(text);
+  });
+}
+
+byId('open-help').addEventListener('click', () => help.showModal());
+byId('open-lobby').addEventListener('click', openLobby);
+function cancelConnection() {
+  if (socket && !room) {
+    socket.close();
+    socket = null;
+    lobbyStatus('');
+  }
+}
+lobby.addEventListener('close', cancelConnection);
+byId('stop-nearby').addEventListener('click', cancelConnection);
+for (const button of document.querySelectorAll('.close-dialog')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
+byId('create-room').addEventListener('click', () => {
+  codeInput.removeAttribute('aria-invalid');
+  connect({ type: 'create' });
+});
+byId('join-room').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const code = codeInput.value.trim().toUpperCase();
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
+    codeInput.setAttribute('aria-invalid', 'true');
+    lobbyStatus('A room code has six letters or numbers. Copy it from your friend’s invite.', true);
+    codeInput.focus();
+    return;
+  }
+  connect({ type: 'join', code });
+});
+codeInput.addEventListener('input', () => {
+  if (!codeInput.hasAttribute('aria-invalid')) return;
+  codeInput.removeAttribute('aria-invalid');
+  lobbyStatus('');
+});
+byId('copy-link').addEventListener('click', async () => {
+  const field = byId('invite-link');
+  try {
+    await navigator.clipboard.writeText(field.value);
+    lobbyStatus('Invite link copied.');
+  } catch {
+    field.focus();
+    field.select();
+    lobbyStatus('Copy the selected invite link and send it to your friend.');
+  }
+});
+byId('start-race').addEventListener('click', () => {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'start' }));
+});
+byId('leave-race').addEventListener('click', () => {
+  abandonRoom();
+  lobbyStatus('');
+  lobby.close();
+});
+byId('overlay-action').addEventListener('click', () => {
+  if (!room) newPractice(practice.mode === 'Puzzle' ? (practice.puzzle + 1) % PUZZLES.length : 0);
+  else if (room.phase === 'finished' && room.players.length < 2) abandonRoom();
+  else openLobby();
+});
+
+resetCube(board, player);
+document.addEventListener('visibilitychange', () => updateClock(true));
+const tour = setupTour();
+const staticPreview = import.meta.env.MODE === 'pages';
+if (staticPreview) {
+  byId('open-lobby').hidden = true;
+  byId('race-help').hidden = true;
+}
+const invite = !staticPreview && new URLSearchParams(location.search).get('room');
+if (invite) {
+  codeInput.value = invite.toUpperCase();
+  const showInvite = () => {
+    openLobby();
+    codeInput.focus();
+  };
+  if (tour.open) tour.addEventListener('close', showInvite, { once: true });
+  else showInvite();
+}

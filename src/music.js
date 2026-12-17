@@ -1,0 +1,173 @@
+// Each score uses eighth-note slots. The lead phrases span two bars, while
+// the bass and chord voicings move underneath them every bar.
+export const tracks = [
+  {
+    name: 'Pocket Parade', bpm: 96, meter: 7, voice: 'wood',
+    chords: [
+      [38, 54, 57, 61, 64], [43, 54, 57, 59, 62],
+      [35, 50, 54, 57, 61], [40, 52, 55, 59, 62],
+      [43, 50, 54, 57, 59], [42, 52, 57, 61, 64],
+      [40, 50, 55, 59, 62], [33, 52, 55, 59, 62],
+    ],
+    phrases: [
+      [69,0,66,0,62,64,0, 0,66,0,71,0,69,0],
+      [0,62,0,66,69,0,0, 67,0,64,0,0,59,0],
+      [71,0,69,66,0,62,0, 0,64,0,69,0,73,0],
+      [0,71,0,67,0,64,0, 62,0,0,0,64,0,0],
+    ],
+    bass: [0, 4], keys: [2, 5], taps: [0, 3, 5],
+  },
+  {
+    name: 'Window Seat', bpm: 82, meter: 8, voice: 'keys',
+    chords: [
+      [43, 54, 57, 59, 62], [42, 52, 57, 61, 64],
+      [40, 50, 55, 59, 66], [33, 52, 55, 59, 62],
+      [38, 54, 57, 61, 64], [35, 50, 54, 57, 61],
+      [40, 50, 55, 59, 62], [33, 52, 55, 59, 61],
+    ],
+    phrases: [
+      [0,0,71,0,0,69,66,0, 0,0,64,0,0,0,0,0],
+      [0,59,62,0,0,66,0,0, 64,0,0,0,0,0,62,0],
+      [0,0,66,0,69,0,0,73, 0,71,0,0,0,0,0,0],
+      [67,0,0,0,66,0,64,0, 0,0,0,61,0,0,0,0],
+    ],
+    bass: [0, 5], keys: [0, 3], taps: [2, 6],
+  },
+  {
+    name: 'Paper Satellites', bpm: 88, meter: 6, voice: 'glass',
+    chords: [
+      [35, 54, 57, 61, 62], [38, 54, 57, 61, 64],
+      [43, 55, 59, 62, 66], [33, 52, 57, 59, 62],
+      [42, 52, 57, 61, 64], [43, 54, 59, 62, 69],
+      [40, 55, 59, 62, 66], [33, 52, 55, 59, 64],
+    ],
+    phrases: [
+      [66,0,0,61,62,0, 0,69,0,0,0,0],
+      [0,67,0,71,0,0, 69,0,64,0,0,0],
+      [0,61,64,0,0,69, 0,0,71,0,66,0],
+      [64,0,0,0,62,0, 0,59,0,0,0,61],
+    ],
+    bass: [0], keys: [1, 4], taps: [0, 2, 4],
+  },
+];
+
+export function score(track) {
+  const { bpm, meter, chords, phrases, voice, bass, keys, taps } = track;
+  const step = 30 / bpm;
+  const events = [];
+  function add(slot, pitch, instrument, gain, length) {
+    events.push({ time: slot * step, pitch, instrument, gain, length });
+  }
+  for (let bar = 0; bar < 16; bar++) {
+    const offset = bar * meter;
+    const [root, ...chord] = chords[bar % 8];
+    const phrase = phrases[Math.floor(bar / 2) % 4];
+    const second = bar >= 8;
+    for (let i = 0; i < meter; i++) {
+      const at = offset + i;
+      const pitch = phrase[(bar % 2) * meter + i];
+      if (pitch) add(at, pitch, voice, i === 0 ? .21 : .17, voice === 'wood' ? .68 : 1.18);
+      if (bass.includes(i)) add(at, root + (i ? 7 : 0), 'bass', i ? .12 : .23, .92);
+      if (keys.includes(i)) {
+        // Stagger the chord, leaving space for a little answering line on the reprise.
+        const tones = voice === 'glass' ? [chord[i === 1 ? 0 : 2]] : chord.slice(0, 3);
+        tones.forEach((note, n) => add(at + n * .045, note, 'keys', .066, 1.28));
+      }
+      if (taps.includes(i) && bar !== 15) add(at, i ? 79 : 74, 'tick', .044, .085);
+      if (second && !pitch && at % 3 === 1 && bar < 15) {
+        add(at, chord[3], voice === 'wood' ? 'glass' : 'wood', .105, .76);
+      }
+    }
+  }
+  return { events: events.sort((a, b) => a.time - b.time), duration: 16 * step * meter };
+}
+
+export function instruments(context, output) {
+  const waves = {};
+  for (const [name, partials] of Object.entries({
+    bass: [1, .32, .11], keys: [1, .19, .06], glass: [1, .07, 0, .14],
+    wood: [1, .04, .23, .1], tick: [1, .3, .38],
+  })) {
+    waves[name] = context.createPeriodicWave(new Float32Array(partials.length + 1), new Float32Array([0, ...partials]));
+  }
+  // A single, soft reflection gives the short notes some space.
+  const echo = context.createDelay();
+  echo.delayTime.value = .215;
+  const wet = context.createGain();
+  wet.gain.value = .115;
+  echo.connect(wet).connect(output);
+  return ({ instrument, pitch, gain, length }, at) => {
+    const source = context.createOscillator();
+    source.setPeriodicWave(waves[instrument]);
+    source.frequency.value = 440 * 2 ** ((pitch - 69) / 12);
+    const envelope = context.createGain();
+    const attack = instrument === 'keys' ? .032 : .005;
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(gain, at + attack);
+    envelope.gain.exponentialRampToValueAtTime(gain * .18, at + length * .48);
+    envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
+    source.connect(envelope).connect(output);
+    if (instrument !== 'bass') envelope.connect(echo);
+    source.start(at);
+    source.stop(at + length + .01);
+  };
+}
+
+export function createPlaylist(context, onTrack) {
+  const bus = context.createGain();
+  bus.gain.value = 0;
+  bus.connect(context.destination);
+  const play = instruments(context, bus);
+  let queue = [], track, sheet, cursor, start, timer, position = 0;
+
+  function next() {
+    if (!queue.length) {
+      queue = [...tracks];
+      for (let i = queue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [queue[i], queue[j]] = [queue[j], queue[i]];
+      }
+      if (queue.at(-1) === track) queue.reverse();
+    }
+    track = queue.pop();
+    sheet = score(track);
+    cursor = 0;
+    onTrack(track.name);
+  }
+
+  // Schedule against the audio clock, independent of board rendering.
+  function schedule() {
+    const now = context.currentTime;
+    const until = now + .18;
+    while (true) {
+      const event = sheet.events[cursor];
+      if (!event) {
+        if (start + sheet.duration > until) break;
+        start += sheet.duration;
+        next();
+      } else {
+        const at = start + event.time;
+        if (at > until) break;
+        if (at >= now) play(event, at);
+        cursor++;
+      }
+    }
+  }
+
+  return playing => {
+    if (playing === Boolean(timer)) return;
+    const now = context.currentTime;
+    // Music peaks well below the effects bus, even when a chord and bass coincide.
+    bus.gain.setTargetAtTime(playing ? .055 : 0, now, playing ? .16 : .025);
+    if (playing) {
+      if (!track) next();
+      start = now + .05 - position;
+      schedule();
+      timer = setInterval(schedule, 75);
+    } else {
+      clearInterval(timer);
+      timer = null;
+      position = now - start;
+    }
+  };
+}

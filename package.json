@@ -1,0 +1,20 @@
+{
+  "name": "hue-roll",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "d3": "^7.9.0",
+    "qrcode-generator": "^2.0.4",
+    "sirv": "^3.0.2",
+    "ws": "^8.21.1"
+  },
+  "devDependencies": {
+    "vite": "^7.3.0"
+  }
+}
