@@ -3,7 +3,7 @@ import { COLORS, RECIPES } from './rules.js';
 import { PUZZLES, RARE, SPECIALS } from './solo.js';
 import { blendPaint } from './board.js';
 
-const key = 'hue-roll-collection-v1';
+const key = 'pipiro-collection-v1';
 const themes = [
   { name: 'World colours', hint: 'Original palette' },
   ...RECIPES.map(({ name, face, tile }, i) => ({

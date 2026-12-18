@@ -3,7 +3,7 @@ import { attachRooms } from './server/rooms.js';
 
 export default defineConfig({
   plugins: [{
-    name: 'hue-roll-rooms',
+    name: 'pipiro-rooms',
     configureServer(server) {
       attachRooms(server.httpServer, { allowOtherUpgrades: true });
     },

@@ -3,8 +3,8 @@ import { createPlaylist } from './music.js';
 
 // A pentatonic scale keeps overlapping notes in tune during fast runs.
 const notes = { coral: 294, gold: 330, leaf: 370, aqua: 440, iris: 494, orchid: 587 };
-const key = 'hue-roll-sound';
-const musicKey = 'hue-roll-music';
+const key = 'pipiro-sound';
+const musicKey = 'pipiro-music';
 
 export function setupSound(button, musicButton) {
   const Audio = window.AudioContext ?? window.webkitAudioContext;

@@ -18,16 +18,16 @@ function receive(notes, rate = 48000) {
 
 test('room melodies tolerate FFT rounding, repeated characters and brief noise', () => {
   for (const rate of [44100, 48000]) {
-    for (const code of ['AAAAAA', '999999', 'HUE234', 'B7YZ2Q']) {
+    for (const code of ['AAAAAA', '999999', 'PPR234', 'B7YZ2Q']) {
       assert.deepEqual(receive(melody(code), rate), [code]);
     }
   }
 });
 
 test('a partial or corrupted tune never joins, and a replay recovers', () => {
-  const notes = melody('HUE234');
+  const notes = melody('PPR234');
   const corrupt = [...notes];
   corrupt[2] = 784;
   assert.deepEqual(receive(corrupt), []);
-  assert.deepEqual(receive([...notes.slice(0, 7), ...notes]), ['HUE234']);
+  assert.deepEqual(receive([...notes.slice(0, 7), ...notes]), ['PPR234']);
 });

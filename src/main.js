@@ -1,4 +1,5 @@
 import './style.css';
+import './migrate.js';
 import { select } from 'd3';
 import { blendPaint, createBoard } from './board.js';
 import {
@@ -23,7 +24,7 @@ const aurora = createAurora(svg.closest('.arena'));
 const collection = setupCollection(renderGame);
 const motionButton = byId('motion-toggle');
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-const motionKey = 'hue-roll-ambient-motion';
+const motionKey = 'pipiro-ambient-motion';
 let motionChoice;
 try {
   motionChoice = localStorage.getItem(motionKey);

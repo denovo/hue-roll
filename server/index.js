@@ -17,5 +17,5 @@ const server = createServer((request, response) => {
 attachRooms(server);
 const port = Number(process.env.PORT ?? 4173);
 server.listen(port, '0.0.0.0', () => {
-  console.log(`Hue Roll is running on http://localhost:${server.address().port}`);
+  console.log(`Pipiro is running on http://localhost:${server.address().port}`);
 });

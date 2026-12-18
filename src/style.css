@@ -538,7 +538,9 @@ dialog input { min-width: 0; flex: 1; min-height: 44px; border: 1px solid #8c75a
   .play-view .direction { flex: 1; height: 48px; }
 }
 @media (max-width: 365px) {
-  .brand > span, .play-view .lab-card::before { display: none; }
+  .brand svg, .play-view .lab-card::before { display: none; }
+  .brand { font-size: 20px; }
+  #open-lobby svg { display: none; }
   .play-view #recipes { margin-left: 0; }
   .play-view .goal-caption { gap: 4px; }
   .play-view .goal-caption, .play-view .goal-caption strong { font-size: .68rem; }
