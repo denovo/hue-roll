@@ -14,11 +14,13 @@ import { FLOW_LENGTH, LEVEL_SIZE, MAX_FLIPS, PUZZLES, RECHARGE, RUSH_MS, SPECIAL
 import { setupCollection } from './collection.js';
 import { setupSound } from './sound.js';
 import { setupPairing } from './pairing.js';
+import { setupTilt } from './tilt.js';
 
 const byId = (id) => document.getElementById(id);
 const sound = setupSound(byId('sound-toggle'), byId('music-toggle'));
 const svg = byId('board');
 const drawing = createBoard(svg);
+setupTilt(svg, byId('tilt-toggle'), byId('tilt-status'));
 const enterOnRoll = setupFullscreen();
 const aurora = createAurora(svg.closest('.arena'));
 const collection = setupCollection(renderGame);

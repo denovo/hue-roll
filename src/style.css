@@ -179,6 +179,10 @@ html[data-ambient-motion="on"]:not(.ambient-running) :is(h1, .board-cell[data-re
 
 #sound-toggle, #music-toggle { left: 8px; right: auto; width: 44px; justify-content: center; }
 #music-toggle { left: 58px; }
+#tilt-toggle { left: 108px; right: auto; min-width: 44px; justify-content: center; }
+#tilt-toggle[aria-pressed="true"] { color: #aff4dc; border-color: currentColor; }
+#tilt-status { position: absolute; top: 58px; z-index: 2; pointer-events: none; font-size: .8rem; }
+#tilt-status:not(:empty) { padding: 8px 12px; background: #21182f; border-radius: 10px; }
 .motion-toggle[aria-pressed="true"] .sound-off,
 #sound-toggle[aria-pressed="false"] .sound-on { display: none; }
 .motion-toggle {
