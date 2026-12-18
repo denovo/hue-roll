@@ -1,35 +1,67 @@
 export function setupTilt(board, button, status) {
-  const sensor = window.DeviceOrientationEvent;
-  if (!sensor || !window.isSecureContext || !matchMedia('(any-pointer: coarse)').matches) return;
+  const orientation = window.DeviceOrientationEvent;
+  const motion = window.DeviceMotionEvent;
+  const permission = orientation?.requestPermission ? orientation : motion;
+  const meter = document.getElementById('tilt-meter');
+  const hint = status.textContent;
+  if (!window.isSecureContext || (!orientation && !motion)) {
+    button.disabled = true;
+    status.textContent = 'This browser doesn’t support tilt. Open Pipiro in Safari or Chrome on your phone.';
+    return;
+  }
 
   const cube = board.parentElement.querySelector('.roll-layer');
   const rad = Math.PI / 180;
-  let enabled = false, origin, timeout, messageTimer, frame;
+  let enabled = false, origin, timeout, frame, source;
   let x = 0, y = 0, targetX = 0, targetY = 0;
 
   function paint() {
     x += (targetX - x) * .14;
     y += (targetY - y) * .14;
     // Both SVGs share a centre. Keep the controls and background stationary.
-    const transform = `perspective(850px) translate3d(${x}px,${y}px,0) rotateX(${-y}deg) rotateY(${x}deg)`;
+    const transform = `perspective(560px) translate3d(${x * 2}px,${y * 2}px,0) rotateX(${-y}deg) rotateY(${x}deg)`;
     board.style.transform = cube.style.transform = transform;
+    meter.firstElementChild.style.transform = `translate(${x * 5}px,${y * 5}px)`;
     frame = Math.hypot(x - targetX, y - targetY) > .01 ? requestAnimationFrame(paint) : 0;
   }
 
   function orient({ beta, gamma }) {
     if (!Number.isFinite(beta) || !Number.isFinite(gamma)) return;
-    clearTimeout(timeout);
-    // Gravity in screen coordinates stays continuous when Euler angles wrap.
+    const cos = Math.cos(beta * rad);
+    sample('orientation', Math.sin(gamma * rad) * cos, Math.sin(beta * rad), Math.cos(gamma * rad) * cos);
+  }
+
+  function accelerate({ accelerationIncludingGravity: g }) {
+    if (!g || ![g.x, g.y, g.z].every(Number.isFinite)) return;
+    const length = Math.hypot(g.x, g.y, g.z);
+    if (length < 7 || length > 13) return;
+    sample('motion', -g.x / length, g.y / length, g.z / length);
+  }
+
+  function sample(kind, side, forward, depth) {
+    // Use one stream per calibration so differing sensor conventions can't cause jumps.
+    if (source && source !== kind) return;
     const angle = (screen.orientation?.angle ?? window.orientation ?? 0) * rad;
-    const side = Math.sin(gamma * rad) * Math.cos(beta * rad);
-    const forward = Math.sin(beta * rad);
     const u = side * Math.cos(angle) + forward * Math.sin(angle);
     const v = forward * Math.cos(angle) - side * Math.sin(angle);
-    origin ??= { u, v };
-    const dx = u - origin.u, dy = v - origin.v;
+    if (!origin) {
+      clearTimeout(timeout);
+      source = kind;
+      origin = { u, v, depth };
+      meter.hidden = false;
+      status.textContent = 'Sensor connected. Tip your phone to move the dot, then close Settings to play.';
+      return;
+    }
+    // Project onto the plane tangent to the starting gravity vector. Depth
+    // carries almost all the forward/back movement when the phone is upright.
+    const length = Math.hypot(origin.v, origin.depth);
+    // When balanced on a side edge, use the other two axes directly.
+    const dx = length < .05 ? origin.u * (origin.depth - depth)
+      : length * u - origin.u * (origin.v * v + origin.depth * depth) / length;
+    const dy = length < .05 ? v - origin.v : (origin.depth * v - origin.v * depth) / length;
     const distance = Math.hypot(dx, dy);
     // Ignore hand tremor and ease into a three-degree maximum.
-    const scale = distance < .018 ? 0 : 3 * Math.tanh((distance - .018) * 4) / distance;
+    const scale = distance < .009 ? 0 : 3 * Math.tanh((distance - .009) * 6) / distance;
     targetX = dx * scale;
     targetY = dy * scale;
     if (!frame && Math.hypot(x - targetX, y - targetY) > .025) frame = requestAnimationFrame(paint);
@@ -39,32 +71,36 @@ export function setupTilt(board, button, status) {
     clearTimeout(timeout);
     cancelAnimationFrame(frame);
     window.removeEventListener('deviceorientation', orient);
-    origin = null;
+    window.removeEventListener('devicemotion', accelerate);
+    source = origin = null;
+    meter.hidden = true;
+    meter.firstElementChild.style.transform = '';
     frame = x = y = targetX = targetY = 0;
     board.style.transform = cube.style.transform = '';
     if (enabled && !document.hidden) {
-      window.addEventListener('deviceorientation', orient);
-      timeout = setTimeout(() => setTilt(false, 'No motion detected. Check motion access and try again.'), 3500);
+      status.textContent = 'Waiting for your phone’s motion sensor…';
+      if (orientation) window.addEventListener('deviceorientation', orient);
+      timeout = setTimeout(() => {
+        window.addEventListener('devicemotion', accelerate);
+        timeout = setTimeout(() => setTilt(false, 'No sensor readings. Open Pipiro directly in Safari or Chrome and allow motion access.'), 3200);
+      }, orientation ? 650 : 0);
     }
   }
 
-  function setTilt(on, message = '') {
+  function setTilt(on, message = hint) {
     enabled = on;
     button.setAttribute('aria-pressed', String(on));
-    button.textContent = on ? 'Tilt on' : 'Tilt';
-    clearTimeout(messageTimer);
     status.textContent = message;
-    if (message) messageTimer = setTimeout(() => { status.textContent = ''; }, 5000);
+    status.classList.toggle('error', message !== hint);
     reset();
   }
 
-  button.hidden = false;
   button.addEventListener('click', async () => {
     if (enabled) return setTilt(false);
     button.disabled = true;
     try {
-      if (sensor.requestPermission && await sensor.requestPermission() !== 'granted') {
-        return setTilt(false, 'Allow motion access in your browser to use Tilt.');
+      if (permission?.requestPermission && await permission.requestPermission() !== 'granted') {
+        return setTilt(false, 'Motion access is blocked. Allow it in your browser’s site settings, then turn on Board tilt.');
       }
       setTilt(true);
     } catch {

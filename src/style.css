@@ -177,15 +177,7 @@ html[data-ambient-motion="on"]:not(.ambient-running) :is(h1, .board-cell[data-re
   50% { stroke-opacity: 1; }
 }
 
-#sound-toggle, #music-toggle { left: 8px; right: auto; width: 44px; justify-content: center; }
-#music-toggle { left: 58px; }
-#tilt-toggle { left: 108px; right: auto; min-width: 44px; justify-content: center; }
-#tilt-toggle[aria-pressed="true"] { color: #aff4dc; border-color: currentColor; }
-#tilt-status { position: absolute; top: 58px; z-index: 2; pointer-events: none; font-size: .8rem; }
-#tilt-status:not(:empty) { padding: 8px 12px; background: #21182f; border-radius: 10px; }
-.motion-toggle[aria-pressed="true"] .sound-off,
-#sound-toggle[aria-pressed="false"] .sound-on { display: none; }
-.motion-toggle {
+#open-settings {
   position: absolute;
   z-index: 1;
   top: 8px;
@@ -202,7 +194,20 @@ html[data-ambient-motion="on"]:not(.ambient-running) :is(h1, .board-cell[data-re
   font-size: .72rem;
   font-weight: 750;
 }
-.motion-toggle:hover { background: #39284c; }
+#open-settings:hover, #settings [aria-pressed]:hover { background: #39284c; }
+#settings { width: min(360px, 94vw); }
+#settings [aria-pressed] {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; min-height: 48px; margin-top: 10px; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: #19132a;
+}
+#settings [aria-pressed]::after {
+  content: 'Off'; border-radius: 20px; padding: 4px 12px;
+  font-size: .8rem; font-weight: 750; background: #473952;
+}
+#settings [aria-pressed="true"]::after { content: 'On'; background: #aff4dc; color: #192033; }
+#tilt-meter { float: right; margin: 10px 0 0 12px; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; }
+#tilt-meter span { width: 9px; height: 9px; border-radius: 50%; background: #aff4dc; }
 .flip-button {
   position: absolute;
   bottom: 8px;
@@ -225,8 +230,6 @@ html[data-ambient-motion="on"]:not(.ambient-running) :is(h1, .board-cell[data-re
 .flip-button.can-score svg, .flip-button.can-score #flip-count { color: #ffe39d; }
 .flip-button:not([hidden]) ~ .board-overlay { z-index: 2; }
 .flowing .flip-button { border-color: #f9c8ff; }
-.motion-toggle[aria-pressed="true"] svg { color: #aff4dc; filter: drop-shadow(0 0 4px #8ff5cf85); }
-.motion-toggle[aria-pressed="false"] svg { opacity: .65; }
 #board, .roll-layer { width: min(100%, 610px); height: auto; display: block; }
 .arena, .arena *, .game-controls, .game-controls * {
   -webkit-touch-callout: none;

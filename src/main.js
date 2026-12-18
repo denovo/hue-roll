@@ -21,6 +21,7 @@ const sound = setupSound(byId('sound-toggle'), byId('music-toggle'));
 const svg = byId('board');
 const drawing = createBoard(svg);
 setupTilt(svg, byId('tilt-toggle'), byId('tilt-status'));
+byId('open-settings').addEventListener('click', () => byId('settings').showModal());
 const enterOnRoll = setupFullscreen();
 const aurora = createAurora(svg.closest('.arena'));
 const collection = setupCollection(renderGame);
@@ -39,7 +40,6 @@ function applyMotion() {
   document.documentElement.dataset.ambientMotion = enabled ? 'on' : 'off';
   aurora.motion(enabled);
   motionButton.setAttribute('aria-pressed', String(enabled));
-  motionButton.querySelector('span').textContent = enabled ? 'Motion on' : 'Motion off';
   motionButton.title = enabled ? 'Pause background animation' : 'Enable background and roll animations';
   if (!enabled) drawing.clearReward();
 }
